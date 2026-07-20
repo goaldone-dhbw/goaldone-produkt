@@ -253,6 +253,7 @@ export class UserSettingsPage implements OnInit {
             response.linkToken,
             initiatorEmail,
             accountAToken,
+            response.expiresAt,
           );
 
           console.log('Pending link saved. Starting second OIDC login...');
