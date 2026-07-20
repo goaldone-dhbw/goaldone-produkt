@@ -18,6 +18,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
+import de.goaldone.backend.exception.WorkingTimeAccessDeniedException;
 
 import java.time.Instant;
 import java.time.LocalTime;
@@ -135,5 +136,88 @@ class WorkingTimesServiceTest {
         assertThat(response.getDays()).containsExactlyInAnyOrder(DayOfWeek.MONDAY, DayOfWeek.TUESDAY);
         assertThat(response.getStartTime()).isEqualTo("10:00");
         assertThat(response.getEndTime()).isEqualTo("18:00");
+    }
+
+    @Test
+    void createWorkingTime_noAccountAccess_throwsAccessDenied() {
+        UUID foreignAccountId = UUID.randomUUID();
+
+        WorkingTimeCreateRequest request = new WorkingTimeCreateRequest();
+        request.setAccountId(foreignAccountId);
+        request.setDays(List.of(DayOfWeek.MONDAY));
+        request.setStartTime("09:00");
+        request.setEndTime("17:00");
+
+        // Der aktuelle Benutzer hat keinen Zugriff auf den übergebenen Account.
+        when(userIdentityService.hasUserAccessToAccount(jwt, foreignAccountId))
+                .thenReturn(false);
+
+        assertThatThrownBy(() -> workingTimesService.createWorkingTime(jwt, request))
+                .isInstanceOf(WorkingTimeAccessDeniedException.class);
+
+        // Es darf keine Arbeitszeit gespeichert werden.
+        verify(workingTimeRepository, never()).save(any(WorkingTimeEntity.class));
+    }
+    @Test
+    void updateWorkingTime_wrongIdentity_throwsAccessDenied() {
+        UUID workingTimeId = UUID.randomUUID();
+
+        UserAccountEntity foreignAccount = new UserAccountEntity();
+        foreignAccount.setId(UUID.randomUUID());
+        foreignAccount.setUserIdentityId(UUID.randomUUID());
+        foreignAccount.setOrganizationId(UUID.randomUUID());
+
+        WorkingTimeEntity existingTime = new WorkingTimeEntity();
+        existingTime.setId(workingTimeId);
+        existingTime.setUserAccount(foreignAccount);
+        existingTime.setOrganizationId(foreignAccount.getOrganizationId());
+        existingTime.setDays(Set.of(DayOfWeek.MONDAY));
+        existingTime.setStartTime(LocalTime.of(9, 0));
+        existingTime.setEndTime(LocalTime.of(17, 0));
+        existingTime.setCreatedAt(Instant.now());
+
+        WorkingTimeUpdateRequest request = new WorkingTimeUpdateRequest();
+        request.setDays(List.of(DayOfWeek.TUESDAY));
+        request.setStartTime("10:00");
+        request.setEndTime("18:00");
+
+        // Die Arbeitszeit existiert, gehört aber zu einer anderen UserIdentity.
+        when(workingTimeRepository.findById(workingTimeId))
+                .thenReturn(Optional.of(existingTime));
+
+        assertThatThrownBy(() -> workingTimesService.updateWorkingTime(jwt, workingTimeId, request))
+                .isInstanceOf(WorkingTimeAccessDeniedException.class);
+
+        // Die fremde Arbeitszeit darf nicht gespeichert werden.
+        verify(workingTimeRepository, never()).save(any(WorkingTimeEntity.class));
+    }
+
+    @Test
+    void deleteWorkingTime_wrongIdentity_throwsAccessDenied() {
+        UUID workingTimeId = UUID.randomUUID();
+
+        UserAccountEntity foreignAccount = new UserAccountEntity();
+        foreignAccount.setId(UUID.randomUUID());
+        foreignAccount.setUserIdentityId(UUID.randomUUID());
+        foreignAccount.setOrganizationId(UUID.randomUUID());
+
+        WorkingTimeEntity existingTime = new WorkingTimeEntity();
+        existingTime.setId(workingTimeId);
+        existingTime.setUserAccount(foreignAccount);
+        existingTime.setOrganizationId(foreignAccount.getOrganizationId());
+        existingTime.setDays(Set.of(DayOfWeek.MONDAY));
+        existingTime.setStartTime(LocalTime.of(9, 0));
+        existingTime.setEndTime(LocalTime.of(17, 0));
+        existingTime.setCreatedAt(Instant.now());
+
+        // Die Arbeitszeit existiert, gehört aber zu einer anderen UserIdentity.
+        when(workingTimeRepository.findById(workingTimeId))
+                .thenReturn(Optional.of(existingTime));
+
+        assertThatThrownBy(() -> workingTimesService.deleteWorkingTime(jwt, workingTimeId))
+                .isInstanceOf(WorkingTimeAccessDeniedException.class);
+
+        // Die fremde Arbeitszeit darf nicht gelöscht werden.
+        verify(workingTimeRepository, never()).delete(existingTime);
     }
 }

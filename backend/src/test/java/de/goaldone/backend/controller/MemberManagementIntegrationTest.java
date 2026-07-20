@@ -215,6 +215,8 @@ class MemberManagementIntegrationTest {
             .andExpect(jsonPath("$.detail").value("USER_ALREADY_ACTIVE: some-user-id"));
     }
 
+
+
     // --- Helpers ---
 
     private void stubUserRole(String userId, String roleKey) {

@@ -323,4 +323,104 @@ class TasksServiceTest {
 
         verify(scheduleEntryRepository, never()).findByPlanIdAndOriginalItemId(any(), any());
     }
+
+    @Test
+    void createTask_noAccountAccess_throwsForbidden() {
+        UUID foreignAccountId = UUID.randomUUID();
+        Jwt jwt = mockJwt();
+
+        TaskCreateRequest request = new TaskCreateRequest();
+        request.setAccountId(foreignAccountId);
+        request.setTitle("Fremde Aufgabe");
+        request.setDuration(60);
+        request.setStatus(TaskStatus.OPEN);
+        request.setCognitiveLoad(CognitiveLoad.MODERATE);
+
+        // Der aktuelle Benutzer hat keinen Zugriff auf die übergebene Account-ID.
+        when(userIdentityService.hasUserAccessToAccount(eq(jwt), eq(foreignAccountId)))
+                .thenReturn(false);
+
+        ResponseStatusException ex = assertThrows(
+                ResponseStatusException.class,
+                () -> tasksService.createTask(request, jwt)
+        );
+
+        // Erwartung: Der Zugriff wird serverseitig verweigert.
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+
+        // Es darf keine Aufgabe gespeichert werden.
+        verify(taskRepository, never()).save(any(TaskEntity.class));
+    }
+
+    @Test
+    void updateTask_noAccountAccess_throwsForbidden() {
+        UUID taskId = UUID.randomUUID();
+        UUID foreignAccountId = UUID.randomUUID();
+        Jwt jwt = mockJwt();
+
+        TaskEntity existingTask = new TaskEntity();
+        existingTask.setId(taskId);
+        existingTask.setAccountId(foreignAccountId);
+        existingTask.setTitle("Fremde Aufgabe");
+        existingTask.setDuration(60);
+        existingTask.setStatus(TaskStatus.OPEN);
+        existingTask.setCognitiveLoad(CognitiveLoad.MODERATE);
+
+        TaskUpdateRequest request = new TaskUpdateRequest();
+        request.setTitle("Manipulierter Titel");
+        request.setDuration(90);
+        request.setStatus(TaskStatus.OPEN);
+        request.setCognitiveLoad(CognitiveLoad.MODERATE);
+
+        // Die Aufgabe existiert, gehört aber zu einem fremden Account.
+        when(taskRepository.findById(taskId)).thenReturn(Optional.of(existingTask));
+
+        // Der aktuelle Benutzer hat keinen Zugriff auf den Account der Aufgabe.
+        when(userIdentityService.hasUserAccessToAccount(eq(jwt), eq(foreignAccountId)))
+                .thenReturn(false);
+
+        ResponseStatusException ex = assertThrows(
+                ResponseStatusException.class,
+                () -> tasksService.updateTask(jwt, taskId, request)
+        );
+
+        // Erwartung: Bearbeiten fremder Aufgaben wird verweigert.
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+
+        // Die fremde Aufgabe darf nicht gespeichert werden.
+        verify(taskRepository, never()).save(any(TaskEntity.class));
+    }
+
+    @Test
+    void deleteTask_noAccountAccess_throwsForbidden() {
+        UUID taskId = UUID.randomUUID();
+        UUID foreignAccountId = UUID.randomUUID();
+        UUID ownAccountId = UUID.randomUUID();
+        Jwt jwt = mockJwt();
+
+        TaskEntity existingTask = new TaskEntity();
+        existingTask.setId(taskId);
+        existingTask.setAccountId(foreignAccountId);
+        existingTask.setTitle("Fremde Aufgabe");
+        existingTask.setDuration(60);
+        existingTask.setStatus(TaskStatus.OPEN);
+        existingTask.setCognitiveLoad(CognitiveLoad.MODERATE);
+
+        // Die Aufgabe existiert, gehört aber zu einem fremden Account.
+        when(taskRepository.findById(taskId)).thenReturn(Optional.of(existingTask));
+
+        // Der aktuelle Benutzer besitzt nur Zugriff auf einen anderen Account.
+        when(userIdentityService.accountIdsForUser(jwt)).thenReturn(List.of(ownAccountId));
+
+        ResponseStatusException ex = assertThrows(
+                ResponseStatusException.class,
+                () -> tasksService.deleteTask(taskId, jwt)
+        );
+
+        // Erwartung: Löschen fremder Aufgaben wird verweigert.
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+
+        // Die fremde Aufgabe darf nicht gelöscht werden.
+        verify(taskRepository, never()).delete(any(TaskEntity.class));
+    }
 }
