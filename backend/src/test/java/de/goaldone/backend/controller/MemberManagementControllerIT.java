@@ -453,6 +453,23 @@ class MemberManagementControllerIT {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    void changeMemberRole_invalidRoleValue_returns400() throws Exception {
+        String body = """
+        {
+          "role": "PROJECT_OWNER"
+        }
+        """;
+
+        mockMvc.perform(MockMvcRequestBuilders.put("/organizations/" + orgId + "/members/user-1/role")
+                        .with(adminJwt("caller-sub"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest());
+
+        verify(zitadelManagementClient, never()).updateProjectAuthorization(anyString(), anyString());
+    }
+
     // =========================================================
     // Helpers
     // =========================================================

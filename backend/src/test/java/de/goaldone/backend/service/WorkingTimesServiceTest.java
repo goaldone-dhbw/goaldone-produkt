@@ -3,6 +3,7 @@ package de.goaldone.backend.service;
 import de.goaldone.backend.entity.UserAccountEntity;
 import de.goaldone.backend.entity.WorkingTimeEntity;
 import de.goaldone.backend.exception.WorkingTimeOverlapException;
+import de.goaldone.backend.exception.WorkingTimeValidationException;
 import de.goaldone.backend.model.DayOfWeek;
 import de.goaldone.backend.model.WorkingTimeCreateRequest;
 import de.goaldone.backend.model.WorkingTimeResponse;
@@ -19,6 +20,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import de.goaldone.backend.exception.WorkingTimeAccessDeniedException;
+import de.goaldone.backend.exception.WorkingTimeOverlapException;
 
 import java.time.Instant;
 import java.time.LocalTime;
@@ -219,5 +221,55 @@ class WorkingTimesServiceTest {
 
         // Die fremde Arbeitszeit darf nicht gelöscht werden.
         verify(workingTimeRepository, never()).delete(existingTime);
+    }
+
+    @Test
+    void createWorkingTime_emptyDays_throwsValidationException() {
+        WorkingTimeCreateRequest request = new WorkingTimeCreateRequest();
+        request.setAccountId(accountId);
+        request.setDays(List.of());
+        request.setStartTime("09:00");
+        request.setEndTime("17:00");
+
+        when(userIdentityService.hasUserAccessToAccount(jwt, accountId)).thenReturn(true);
+        when(userAccountRepository.findById(accountId)).thenReturn(Optional.of(currentAccount));
+
+        assertThatThrownBy(() -> workingTimesService.createWorkingTime(jwt, request))
+                .isInstanceOf(WorkingTimeValidationException.class);
+
+        verify(workingTimeRepository, never()).save(any(WorkingTimeEntity.class));
+    }
+
+    @Test
+    void createWorkingTime_invalidTimeFormat_throwsValidationException() {
+        WorkingTimeCreateRequest request = new WorkingTimeCreateRequest();
+        request.setAccountId(accountId);
+        request.setDays(List.of(DayOfWeek.MONDAY));
+        request.setStartTime("25:99");
+        request.setEndTime("17:00");
+
+        when(userIdentityService.hasUserAccessToAccount(jwt, accountId)).thenReturn(true);
+        when(userAccountRepository.findById(accountId)).thenReturn(Optional.of(currentAccount));
+
+        assertThatThrownBy(() -> workingTimesService.createWorkingTime(jwt, request))
+                .isInstanceOf(WorkingTimeValidationException.class);
+
+        verify(workingTimeRepository, never()).save(any(WorkingTimeEntity.class));
+    }
+
+    @Test
+    void updateWorkingTime_endBeforeStart_throwsValidationException() {
+        UUID workingTimeId = UUID.randomUUID();
+
+        WorkingTimeUpdateRequest request = new WorkingTimeUpdateRequest();
+        request.setDays(List.of(DayOfWeek.TUESDAY));
+        request.setStartTime("18:00");
+        request.setEndTime("10:00");
+
+        assertThatThrownBy(() -> workingTimesService.updateWorkingTime(jwt, workingTimeId, request))
+                .isInstanceOf(WorkingTimeValidationException.class);
+
+        verify(workingTimeRepository, never()).findById(workingTimeId);
+        verify(workingTimeRepository, never()).save(any(WorkingTimeEntity.class));
     }
 }
