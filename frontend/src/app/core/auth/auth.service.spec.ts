@@ -208,6 +208,15 @@ describe('AuthService', () => {
         vi.mocked(oauthService.getAccessToken).mockReturnValue(token);
         expect(service.getUserOrganizationId()).toBe('org456');
       });
+
+      it('should return null if JWT payload is malformed', () => {
+        const malformedPayload = btoa('not-json');
+        const token = `header.${malformedPayload}.signature`;
+
+        vi.mocked(oauthService.getAccessToken).mockReturnValue(token);
+
+        expect(service.getDecodedAccessToken()).toBeNull();
+      });
     });
   });
 });
