@@ -4,15 +4,21 @@ import { OAuthService } from 'angular-oauth2-oidc';
 import { Subject } from 'rxjs';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { AuthService } from './auth.service';
+import { AccountLinkingStorageService } from '../services/account-linking-storage.service';
 
 describe('AuthService', () => {
   let service: AuthService;
   let oauthService: OAuthService;
   let router: Router;
   let eventsSubject: Subject<any>;
+  let accountLinkingStorage: AccountLinkingStorageService;
 
   beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+
     eventsSubject = new Subject();
+
     const oauthServiceMock = {
       configure: vi.fn(),
       loadDiscoveryDocumentAndTryLogin: vi.fn(() => Promise.resolve(true)),
@@ -23,8 +29,13 @@ describe('AuthService', () => {
       logOut: vi.fn(),
       events: eventsSubject.asObservable(),
     };
+
     const routerMock = {
       navigateByUrl: vi.fn(),
+    };
+
+    const accountLinkingStorageMock = {
+      clearPendingLink: vi.fn(),
     };
 
     TestBed.configureTestingModule({
@@ -32,12 +43,14 @@ describe('AuthService', () => {
         AuthService,
         { provide: OAuthService, useValue: oauthServiceMock },
         { provide: Router, useValue: routerMock },
+        { provide: AccountLinkingStorageService, useValue: accountLinkingStorageMock },
       ],
     });
 
     service = TestBed.inject(AuthService);
     oauthService = TestBed.inject(OAuthService);
     router = TestBed.inject(Router);
+    accountLinkingStorage = TestBed.inject(AccountLinkingStorageService);
   });
 
   it('should be created', () => {
@@ -109,10 +122,22 @@ describe('AuthService', () => {
   });
 
   describe('logout', () => {
-    it('should call OAuthService.logOut', () => {
+    it('should call OAuthService.logOut and clear local token state', () => {
+      localStorage.setItem('access_token', 'old-access-token');
+      localStorage.setItem('refresh_token', 'old-refresh-token');
+      sessionStorage.setItem('access_token', 'old-access-token');
+      sessionStorage.setItem('refresh_token', 'old-refresh-token');
+
       service.logout();
 
       expect(oauthService.logOut).toHaveBeenCalled();
+
+      expect(localStorage.getItem('access_token')).toBeNull();
+      expect(localStorage.getItem('refresh_token')).toBeNull();
+      expect(sessionStorage.getItem('access_token')).toBeNull();
+      expect(sessionStorage.getItem('refresh_token')).toBeNull();
+
+      expect(accountLinkingStorage.clearPendingLink).toHaveBeenCalled();
     });
   });
 

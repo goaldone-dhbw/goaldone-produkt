@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { OAuthService } from 'angular-oauth2-oidc';
 import { filter } from 'rxjs';
 import { LoggerService } from '../logger.service';
+import { AccountLinkingStorageService } from '../services/account-linking-storage.service';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -10,14 +11,31 @@ export class AuthService {
   private router = inject(Router);
   private logger = inject(LoggerService);
 
+  private accountLinkingStorage = inject(AccountLinkingStorageService);
+
+  private readonly tokenStorageKeys = [
+    'access_token',
+    'id_token',
+    'refresh_token',
+    'expires_at',
+    'id_token_expires_at',
+    'access_token_stored_at',
+    'granted_scopes',
+    'nonce',
+    'PKCE_verifier',
+    'session_state',
+  ];
+
   initialize(): Promise<boolean> {
     this.configureOAuth('/callback');
 
     this.oauthService.events
       .pipe(filter((e) => e.type === 'token_refresh_error' || e.type === 'token_error'))
       .subscribe(() => {
-        this.oauthService.logOut(true);
+        this.forceLocalLogout();
+
         this.router.navigateByUrl('/');
+
         this.oauthService.initLoginFlow();
       });
 
@@ -31,7 +49,38 @@ export class AuthService {
   }
 
   logout(): void {
-    this.oauthService.logOut();
+    this.performLogout(false);
+  }
+
+  private forceLocalLogout(): void {
+    this.performLogout(true);
+  }
+
+  private performLogout(noRedirectToLogoutUrl: boolean): void {
+    try {
+      if (noRedirectToLogoutUrl) {
+        this.oauthService.logOut(true);
+      } else {
+        this.oauthService.logOut();
+      }
+    } finally {
+      this.clearLocalTokenState();
+    }
+  }
+
+  private clearLocalTokenState(): void {
+    this.accountLinkingStorage.clearPendingLink();
+
+    const oauthStorage = (this.oauthService as any)._storage;
+
+    for (const key of this.tokenStorageKeys) {
+      localStorage.removeItem(key);
+      sessionStorage.removeItem(key);
+
+      if (oauthStorage?.removeItem) {
+        oauthStorage.removeItem(key);
+      }
+    }
   }
 
   hasValidAccessToken(): boolean {
