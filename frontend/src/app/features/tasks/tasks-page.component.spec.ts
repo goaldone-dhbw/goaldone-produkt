@@ -200,6 +200,39 @@ describe('TasksPageComponent', () => {
     expect(component.tasks()[0].accountLabel).toBe('GoalDone');
   });
 
+  it('soll Freitextfelder escaped darstellen und kein HTML einfügen', async () => {
+    const maliciousTitle = '<img src=x onerror=alert(1)>Manipulierter Titel';
+    const maliciousDescription = '<script>alert("xss")</script>Manipulierte Beschreibung';
+
+    await flushInitialRequests(
+      tasksForAccount([
+        {
+          id: 'xss-task',
+          title: maliciousTitle,
+          description: maliciousDescription,
+          duration: 30,
+          status: 'OPEN',
+          dependencyIds: [],
+        },
+      ]),
+      { accounts: [] },
+    );
+
+    const element = fixture.nativeElement as HTMLElement;
+
+    // Die Freitextwerte werden weiterhin als Text angezeigt.
+    expect(element.textContent).toContain(maliciousTitle);
+    expect(element.textContent).toContain(maliciousDescription);
+
+    // Es dürfen keine HTML- oder Script-Knoten aus dem Freitext entstehen.
+    expect(element.querySelector('img')).toBeNull();
+    expect(element.querySelector('script')).toBeNull();
+
+    // Die Zeichen < und > werden im gerenderten HTML escaped dargestellt.
+    expect(element.innerHTML).toContain('&lt;img');
+    expect(element.innerHTML).toContain('&lt;script');
+  });
+
   it('soll Create Dialog öffnen', async () => {
     await flushInitialRequests([], { accounts: [] });
 

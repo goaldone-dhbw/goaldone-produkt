@@ -426,4 +426,30 @@ describe('TaskEditDialogComponent', () => {
       expect(component.isOpenChange.emit).toHaveBeenCalledWith(false);
     });
   });
+
+  describe('Sichere Freitextausgabe', () => {
+    it('soll Titel und Beschreibung im Ansichtsmodus escaped darstellen', () => {
+      const maliciousTask: TaskItem = {
+        ...mockTask,
+        title: '<img src=x onerror=alert(1)>Dialog Titel',
+        description: '<script>alert("xss")</script>Dialog Beschreibung',
+      };
+
+      fixture.componentRef.setInput('isOpen', true);
+      fixture.componentRef.setInput('mode', 'view');
+      fixture.componentRef.setInput('task', maliciousTask);
+      fixture.detectChanges();
+
+      const element = fixture.nativeElement as HTMLElement;
+
+      expect(element.textContent).toContain(maliciousTask.title);
+      expect(element.textContent).toContain(maliciousTask.description ?? '');
+
+      expect(element.querySelector('img')).toBeNull();
+      expect(element.querySelector('script')).toBeNull();
+
+      expect(element.innerHTML).toContain('&lt;img');
+      expect(element.innerHTML).toContain('&lt;script');
+    });
+  });
 });
