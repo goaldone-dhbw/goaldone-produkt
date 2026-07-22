@@ -423,4 +423,18 @@ class TasksServiceTest {
         // Die fremde Aufgabe darf nicht gelöscht werden.
         verify(taskRepository, never()).delete(any(TaskEntity.class));
     }
+
+    @Test
+    void escapeLikePattern_regularSearchTerm_returnsUnchanged() {
+        String escaped = TasksService.escapeLikePattern("dokumentation");
+
+        assertEquals("dokumentation", escaped);
+    }
+
+    @Test
+    void escapeLikePattern_percentUnderscoreAndBackslash_escapesWildcards() {
+        String escaped = TasksService.escapeLikePattern("%admin_test\\");
+
+        assertEquals("\\%admin\\_test\\\\", escaped);
+    }
 }

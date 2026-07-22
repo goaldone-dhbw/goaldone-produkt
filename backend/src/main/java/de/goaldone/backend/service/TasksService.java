@@ -32,6 +32,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -46,6 +47,8 @@ import java.util.stream.Collectors;
 @Slf4j
 @RequiredArgsConstructor
 public class TasksService {
+
+    private static final char LIKE_ESCAPE_CHAR = '\\';
 
     private final TaskRepository taskRepository;
     private final UserIdentityService userIdentityService;
@@ -188,9 +191,12 @@ public class TasksService {
                 predicates.add(cb.lessThanOrEqualTo(root.get("duration"), maxDuration));
             }
             if (searchTerm != null && !searchTerm.isBlank()) {
-                String pattern = "%" + searchTerm.toLowerCase() + "%";
-                Predicate titleLike = cb.like(cb.lower(root.get("title")), pattern);
-                Predicate descLike = cb.like(cb.lower(root.get("description")), pattern);
+                String normalizedSearchTerm = searchTerm.toLowerCase(Locale.ROOT);
+                String pattern = "%" + escapeLikePattern(normalizedSearchTerm) + "%";
+
+                Predicate titleLike = cb.like(cb.lower(root.get("title")), pattern, LIKE_ESCAPE_CHAR);
+                Predicate descLike = cb.like(cb.lower(root.get("description")), pattern, LIKE_ESCAPE_CHAR);
+
                 predicates.add(cb.or(titleLike, descLike));
             }
 
@@ -250,6 +256,20 @@ public class TasksService {
         TaskEntity persisted = taskRepository.save(task);
         syncScheduleEntries(id, task.getAccountId(), request.getStatus());
         return toResponse(persisted);
+    }
+
+    static String escapeLikePattern(String value) {
+        StringBuilder escaped = new StringBuilder();
+
+        for (char currentChar : value.toCharArray()) {
+            if (currentChar == LIKE_ESCAPE_CHAR || currentChar == '%' || currentChar == '_') {
+                escaped.append(LIKE_ESCAPE_CHAR);
+            }
+
+            escaped.append(currentChar);
+        }
+
+        return escaped.toString();
     }
 
     /**
