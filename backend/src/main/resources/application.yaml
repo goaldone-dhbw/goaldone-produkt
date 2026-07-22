@@ -1,6 +1,9 @@
 spring:
   application:
     name: backend
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.xml
   jpa:

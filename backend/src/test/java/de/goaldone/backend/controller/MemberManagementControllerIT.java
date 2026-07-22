@@ -470,6 +470,30 @@ class MemberManagementControllerIT {
         verify(zitadelManagementClient, never()).updateProjectAuthorization(anyString(), anyString());
     }
 
+    @Test
+    void changeMemberRole_unknownFields_returns400() throws Exception {
+        saveCallerAccount();
+        stubUserRole("caller-sub", "COMPANY_ADMIN");
+
+        String body = """
+        {
+          "role": "COMPANY_ADMIN",
+          "organizationId": "%s",
+          "zitadelUserId": "attacker-controlled-user",
+          "grantId": "attacker-controlled-grant"
+        }
+        """.formatted(UUID.randomUUID());
+
+        mockMvc.perform(MockMvcRequestBuilders.put("/organizations/" + orgId + "/members/user-1/role")
+                        .with(adminJwt("caller-sub"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest());
+
+        verify(zitadelManagementClient, never())
+                .updateProjectAuthorization(anyString(), anyString());
+    }
+
     // =========================================================
     // Helpers
     // =========================================================
